@@ -42,8 +42,13 @@ export async function loadManifest(env) {
   }
   // Older KV manifests are full snapshots. Keep the operator’s switches,
   // word, credentials, edition, model choices and limits, but retire the
-  // old dialogue, quiz and lockout together. Version 3 enables new copy edits.
-  if (stored && stored.doorVersion !== DEFAULTS.doorVersion) {
+  // old dialogue, quiz and lockout together. Version 4 changes only the conversation prompts.
+  if (stored?.doorVersion === 3) {
+    delete stored.rubric;
+    delete stored.persona;
+    delete stored.doorVersion;
+  } else if (stored && stored.doorVersion !== DEFAULTS.doorVersion) {
+    delete stored.doorVersion;
     for (const field of ['persona', 'rubric', 'opening', 'invitation', 'passThreshold',
       'passLine', 'doorLine', 'exhaustedLine', 'restingLine', 'brevityLine',
       'maxReplyTokens', 'maxTurns', 'minTurnsBeforeJudge', 'cooldownSeconds',

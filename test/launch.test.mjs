@@ -9,6 +9,7 @@ import { hours, purchaseRoute } from '../src/lib/hours.js';
 import { mintSessionToken } from '../src/lib/sign.js';
 import { verifyGrant } from '../src/gate/grant.js';
 import { personalBoundary, answers } from '../src/gate/voice.js';
+import { questions, suggestedQuestion } from '../src/gate/questions.js';
 import { readFileSync } from 'node:fs';
 
 const vars = JSON.parse(readFileSync('wrangler.jsonc', 'utf8').replace(/^\s*\/\/.*$/gm, '')).vars;
@@ -78,7 +79,8 @@ test('failed feed invalidates the last estimate', async t => {
 });
 
 const sessionId = '12345678-1234-1234-1234-123456789abc';
-const neutral = { intent: 'conversation', topic: 'other', sincerity: 4, values: 4 };
+const neutral = { intent: 'conversation', topic: 'other', sincerity: 4, values: 4, signal: 'none', evidence: '' };
+const strong = (signal, evidence) => ({ ...neutral, sincerity: 9, values: 9, signal, evidence });
 function fixture(stored = {}) {
   const records = new Map();
   let alarm;
@@ -142,8 +144,8 @@ test('ordinary admission by three, no knowledge hurdle, answer retained', async 
   const f = fixture();
   await f.send('Hi');
   await f.send('A hat.');
-  f.env.AI.scores = { ...neutral, sincerity: 7, values: 6, topic: 'linen' };
-  const result = await f.send('Why linen?');
+  f.env.AI.scores = { ...strong('care', 'I patch my caps'), topic: 'linen' };
+  const result = await f.send('I patch my caps. Why linen?');
   assert.equal(result.passed, true);
   assert.ok(result.reply.includes(answers.linen));
   assert.equal(f.records.size, 0);
@@ -193,13 +195,14 @@ test('interest alone starts an exchange even when the model scores it highly', a
     const first = await f.send(line);
     assert.equal(first.passed, false);
     assert.match(first.reply, /\?$/);
+    f.env.AI.scores = strong('care', 'until the seams give out');
     assert.equal((await f.send('I wear things until the seams give out.')).passed, true);
   }
 });
 
 test('a personal boundary recognized in context still admits immediately', async () => {
   const f = fixture();
-  f.env.AI.scores = { ...neutral, intent: 'boundary' };
+  f.env.AI.scores = { ...neutral, intent: 'boundary', evidence: 'That name is theirs to give' };
   assert.equal((await f.send('That name is theirs to give.')).passed, true);
 });
 
@@ -207,7 +210,7 @@ test('a previous topic or inferred identity never turns a farewell into an FAQ',
   for (const topic of ['linen', 'identity', 'shipping', 'payment', 'retention']) {
     const f = fixture();
     await f.send('Why linen?');
-    f.env.AI.scores = { ...neutral, topic, values: 7, sincerity: 8 };
+    f.env.AI.scores = { ...strong('care', "I've replaced every button twice"), topic };
     const result = await f.send('A blue shirt. I’ve replaced every button twice.');
     assert.equal(result.passed, true);
     assert.equal(result.reply, 'Then you know how long it takes to make a thing yours. Welcome in. Wear No. 01 well.');
@@ -230,4 +233,104 @@ test('the scheduled quote uses a Worker-compatible request and ignores redirects
   assert.deepEqual(written, { usd: 625, at: quoteTime });
   await worker.scheduled({}, env);
   assert.equal(written, null);
+});
+
+test('v3 prompts migrate without disturbing the operator’s closure or other copy', async () => {
+  const m = await loadManifest(fixture({ doorVersion: 3, rubric: 'old', persona: 'old',
+    closedNotice: 'Closed', passLine: 'Come in.', shopOpen: false }).env);
+  assert.equal(m.doorVersion, 4);
+  assert.match(m.rubric, /evidence/);
+  assert.notEqual(m.persona, 'old');
+  assert.equal(m.closedNotice, 'Closed');
+  assert.equal(m.passLine, 'Come in.');
+  assert.equal(m.shopOpen, false);
+});
+
+test('two product labels earn a question, even with inflated scores and matching excerpts', async () => {
+  for (const opinion of ['I’m not selling ad space on my forehead.', 'Yes. The maker deserves credit.']) {
+    const f = fixture();
+    f.env.AI.scores = strong('care', 'linen cap');
+    const first = await f.send('The linen cap.');
+    assert.equal(first.reply, 'What caught your eye?');
+    f.env.AI.scores = strong('care', 'materials');
+    const second = await f.send('the materials');
+    assert.equal(second.passed, false);
+    assert.equal(second.reply, questions.embroidery);
+    assert.equal(second.turnsLeft, 3);
+    f.env.AI.scores = strong('judgment', opinion);
+    const third = await f.send(opinion);
+    assert.ok(third.passed && third.erased);
+    assert.equal(f.records.size, 0);
+    assert.equal(third.evidence, undefined);
+  }
+});
+
+test('taste, slogans and bare agreement are neither refusals nor evidence', async () => {
+  for (const phrase of ['Yes.', 'No!', 'No logos', "I don't like logos.", 'I value my privacy.',
+    'I value privacy', 'I use Zcash', 'I like linen', 'Why linen?', 'self-sovereignty']) {
+    const f = fixture();
+    await f.send('hello');
+    assert.equal(personalBoundary(phrase), false);
+    f.env.AI.scores = { ...strong('agency', phrase), intent: 'boundary' };
+    assert.equal((await f.send(phrase)).passed, false, phrase);
+  }
+});
+
+test('a score needs a recognized signal and evidence from a real visitor turn', async () => {
+  for (const scores of [
+    strong('agency', ''), strong('agency', 'they control the keys'),
+    strong('judgment', 'What caught your eye?'), strong('none', 'fine'),
+    strong('unknown', 'fine'), { ...strong('agency', 'fine'), sincerity: 2 },
+    { ...strong('agency', 'fine'), values: 2 },
+  ]) {
+    const f = fixture();
+    await f.send('the linen cap');
+    f.env.AI.scores = scores;
+    assert.equal((await f.send('That sounds fine.')).passed, false);
+  }
+});
+
+test('the visitor can choose convenience and keep control, including in a prior turn', async () => {
+  const f = fixture();
+  const choice = 'I pay someone to manage it because I can walk away with my files.';
+  f.env.AI.scores = strong('agency', 'I can walk away with my files');
+  assert.equal((await f.send(choice)).passed, false);
+  assert.equal((await f.send('Exactly.')).passed, true);
+});
+
+test('one question fits the subject and leaves room for the visitor’s answer', async () => {
+  for (const [line, key] of [
+    ['I use Zcash', 'spareKey'], ['I value privacy', 'discretion'], ['freedom', 'agency'],
+    ['No logos', 'recognition'], ['craftsmanship', 'care'],
+  ]) {
+    const f = fixture();
+    const first = await f.send(line);
+    assert.equal(first.reply, questions[key]);
+    assert.equal((await f.send('How do I pay?')).reply, answers.payment);
+    assert.equal((await f.send('the materials')).reply, 'What caught your eye?', 'returns to chat');
+  }
+  assert.equal(suggestedQuestion('How is the leather finished?', 1), null);
+});
+
+test('a refusal must be current, and resale still closes the exchange', async () => {
+  const f = fixture();
+  await f.send('I like how this looks.');
+  f.env.AI.scores = { ...neutral, intent: 'boundary', evidence: 'I like how this looks.' };
+  assert.equal((await f.send('Interesting')).passed, false);
+  f.env.AI.scores = { ...strong('judgment', 'flip it'), intent: 'resale' };
+  const result = await f.send('I plan to flip it for profit.');
+  assert.ok(result.exhausted && !result.passed && result.erased);
+});
+
+test('a practice about tracking stays in conversation and the scripted opening needs no chat call', async () => {
+  const f = fixture();
+  const calls = [];
+  f.env.AI.run = async model => {
+    calls.push(model);
+    return { response: model === 'judge' ? f.env.AI.scores : 'Tell me more.' };
+  };
+  assert.equal((await f.send('Privacy')).reply, questions.discretion);
+  assert.deepEqual(calls, ['judge']);
+  f.env.AI.scores = strong('discretion', 'I pay cash to avoid tracking');
+  assert.equal((await f.send('I pay cash to avoid tracking.')).passed, true);
 });
