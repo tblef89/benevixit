@@ -17,14 +17,22 @@ export function parseInStock(body) {
   return typeof product?.is_in_stock === 'boolean' ? product.is_in_stock : null;
 }
 
-export async function shopInStock(env, manifest) {
+export function readProduct(body) {
+  const prices = body?.[0]?.prices;
+  const cents = Number(prices?.price);
+  const usd = prices?.currency_code === 'USD' && prices.currency_minor_unit === 2 &&
+    Number.isSafeInteger(cents) && cents > 0 ? cents / 100 : null;
+  return { inStock: parseInStock(body), usd };
+}
+
+export async function shopProduct(env, manifest) {
   const slug = typeof manifest.stockSlug === 'string' ? manifest.stockSlug.trim() : '';
   if (!slug || !env.SHOP_ORIGIN) return null;
   const cache = typeof caches !== 'undefined' ? caches.default : null;
   const key = new Request(`https://bv-stock.internal/${encodeURIComponent(slug)}`);
   try {
     const hit = cache && (await cache.match(key));
-    if (hit) return parseInStock(await hit.json());
+    if (hit) return readProduct(await hit.json());
 
     const url = new URL('/wp-json/wc/store/v1/products', env.SHOP_ORIGIN);
     url.searchParams.set('slug', slug);
@@ -45,9 +53,13 @@ export async function shopInStock(env, manifest) {
         headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${TTL_SECONDS}` },
       }));
     }
-    return answer;
+    return readProduct(body);
   } catch (e) {
     console.error('stock check failed', e?.message || e);
     return null;
   }
+}
+
+export async function shopInStock(env, manifest) {
+  return (await shopProduct(env, manifest))?.inStock ?? null;
 }

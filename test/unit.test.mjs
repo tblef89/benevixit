@@ -40,8 +40,8 @@ test('aiText reads every reply shape and never returns reasoning', () => {
 
 test('the example manifest is the full shape the gate expects', async () => {
   const { default: m } = await import('../manifest.example.json', { with: { type: 'json' } });
-  for (const key of ['chatModel', 'judgeModel', 'opening', 'persona', 'teachAddendum', 'rubric', 'zcashFacts',
-    'passThreshold', 'teachThreshold', 'passLine', 'doorLine', 'exhaustedLine', 'brevityLine', 'cooldownMessage']) {
+  for (const key of ['chatModel', 'judgeModel', 'opening', 'persona', 'rubric', 'zcashFacts',
+    'passThreshold', 'passLine', 'doorLine', 'exhaustedLine', 'brevityLine', 'cooldownMessage']) {
     assert.ok(m[key], `manifest.example.json is missing ${key}`);
   }
 });

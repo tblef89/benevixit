@@ -73,7 +73,11 @@
     ]
   },
 
+  // Display estimate only. Never contact the exchange during a visit.
+  "triggers": { "crons": ["*/2 * * * *"] },
   "vars": {
+    "AWAY_FROM": "2026-12-18T18:00:00-05:00",
+    "AWAY_UNTIL": "2026-12-29T09:00:00-05:00",
     "GATEWAY_ID": "benevixit-gate",
     "SHOP_ORIGIN": "https://shop.benevixit.com",
     "TURNSTILE_SITE_KEY": "0x4AAAAAADyqZ5T9EIEi14YR"

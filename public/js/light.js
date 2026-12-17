@@ -81,7 +81,16 @@
 
   compute();
   // The crest is parsed after this script runs: light it once it exists.
-  document.addEventListener('DOMContentLoaded', compute);
+  document.addEventListener('DOMContentLoaded', function () {
+    compute();
+    // Older WordPress theme installations pin the footer over Add to cart.
+    // Keep the purchase controls clear until the theme catches up.
+    var footer = document.querySelector('.bv-main ~ #site-footer');
+    if (footer && getComputedStyle(footer).position === 'fixed') {
+      footer.style.position = 'relative';
+      footer.style.opacity = '0.85';
+    }
+  });
   setInterval(compute, 60000);
   try {
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', compute);

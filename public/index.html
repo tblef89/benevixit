@@ -24,15 +24,15 @@
   "legalName": "Private Key Commerce LLC"
 }
   </script>
-  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/style.css?v=3">
   <script src="/js/light.js"></script>
   <style>.bv-covered body>:not(.bv-watermark){visibility:hidden}</style>
   <script>try{var f=JSON.parse(sessionStorage.getItem('bv-dissolving')||'null');if(f&&f.t&&Date.now()-f.t<4000)document.documentElement.classList.add('bv-covered','bv-transit')}catch(e){}</script>
   <script src="/js/dissolve.js" defer></script>
-  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer onerror="window.bvTurnstileFailed=true"></script>
+  <link rel="preload" href="/gate/config" as="fetch" crossorigin>
 </head>
-<body>
-  <main id="terminal" aria-live="polite">
+<body class="door">
+  <main id="terminal">
     <div class="crest" aria-hidden="true">
       <svg data-bv-art viewBox="0 0 439.45 825.07" focusable="false">
         <defs>
@@ -62,16 +62,39 @@
         <image href="/art/key.svg" width="439.45" height="825.07" filter="url(#bv-emboss-day)"/>
       </svg>
     </div>
-    <div id="output"></div>
-    <noscript>
-      <p class="line">“Bene vixit, bene qui latuit.” — He lives well who conceals himself well.</p>
-      <p class="line">The Shopkeeper speaks through JavaScript, and it is off in this browser. In Tor Browser, the Standard and Safer security levels both work here; Safest turns it off.</p>
-    </noscript>
+    <blockquote class="quote">
+      <em>“Bene vixit, bene qui latuit.”</em>
+      <div class="attrib">Ovid, Tristia · 10 AD</div>
+    </blockquote>
+    <p class="line translation">He lives well who conceals himself well.</p>
+    <section class="edition" aria-label="Private Key">
+      <h1 class="caps">Private Key &nbsp; · &nbsp; Nº 01</h1>
+      <p id="product" hidden>Linen herringbone cap <span class="divider">·</span>
+        <span class="terms"><span id="price"></span> · U.S. only</span></p>
+    </section>
+    <noscript>The Shopkeeper needs JavaScript. In Tor Browser, Standard and Safer both work here.</noscript>
+    <section id="letter" hidden>
+      <div id="thread" aria-live="polite" aria-relevant="additions"></div>
+      <div id="thinking" class="line thinking" role="status" hidden>
+        <span class="bv-considering" aria-hidden="true"></span>
+        <span class="sr-only">The Shopkeeper is considering your reply.</span>
+      </div>
+      <div id="composer">
+        <form id="reply" data-no-dissolve autocomplete="off">
+          <textarea id="answer" aria-label="Your reply" placeholder="Write a reply…" rows="1" maxlength="500" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+          <button class="caps" type="submit">Send <span aria-hidden="true">⟶</span></button>
+        </form>
+        <p id="guide"></p>
+        <nav aria-label="Conversation">
+          <button id="privacy" aria-expanded="false" aria-controls="note">What we keep</button>
+          <button id="word">I have the word</button>
+        </nav>
+        <p id="note" hidden></p>
+      </div>
+    </section>
     <div id="turnstile-slot"></div>
-    <div id="input-line" style="display:none">
-      <span id="input-prefix"></span><span id="input-text"></span><span class="cursor" aria-hidden="true"></span>
-    </div>
-    <input id="hidden-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Terminal input">
+    <p id="status" role="status"></p>
+    <section id="result" tabindex="-1" aria-live="polite" hidden></section>
   </main>
 
   <footer id="site-footer">
@@ -84,7 +107,6 @@
     <p>© 2026 Private Key Commerce LLC</p>
   </footer>
 
-  <script src="/js/terminal.js"></script>
-  <script src="/js/gate.js"></script>
+  <script src="/js/gate.js?v=3"></script>
 </body>
 </html>

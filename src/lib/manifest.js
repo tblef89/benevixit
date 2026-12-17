@@ -40,7 +40,21 @@ export async function loadManifest(env) {
   } catch (e) {
     console.error('manifest could not be read from KV; using defaults', e);
   }
-  return { ...DEFAULTS, ...(stored || {}) };
+  // Older KV manifests are full snapshots. Keep the operator’s switches,
+  // word, credentials, edition, model choices and limits, but retire the
+  // old dialogue, quiz and lockout together. Version 3 enables new copy edits.
+  if (stored && stored.doorVersion !== DEFAULTS.doorVersion) {
+    for (const field of ['persona', 'rubric', 'opening', 'invitation', 'passThreshold',
+      'passLine', 'doorLine', 'exhaustedLine', 'restingLine', 'brevityLine',
+      'maxReplyTokens', 'maxTurns', 'minTurnsBeforeJudge', 'cooldownSeconds',
+      'awayOpening', 'closedNotice', 'soldOutNotice']) delete stored[field];
+  }
+  const manifest = { ...DEFAULTS, ...stored };
+  manifest.maxTurns = Number.isInteger(manifest.maxTurns) && manifest.maxTurns > 0
+    ? Math.min(5, manifest.maxTurns) : 5;
+  manifest.sessionTtlSeconds = Math.min(3600, Number(manifest.sessionTtlSeconds) || 3600);
+  manifest.library = { ...manifest.library, timeoutMs: Math.min(450, manifest.library?.timeoutMs ?? 450) };
+  return manifest;
 }
 
 /**

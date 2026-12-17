@@ -106,3 +106,19 @@ Requires `assets.run_worker_first: true` (see the comment in
 `wrangler.jsonc`). Needs no network and no Cloudflare credentials: the
 harness strips the remote-only bindings (`ai`, `unsafe`) and `routes`,
 which are not on the routing path.
+
+### Shopkeeper launch
+
+The v3 door uses the first reply. An explicit personal boundary can end the conversation immediately. Ordinary entry uses sincerity and values, with up to five substantive replies. Routine service answers do not count toward that limit. The Worker issues the WordPress pass as a secure HTTP-only session cookie. Admission, refusal and successful use of a word after speaking clear the session before acknowledging erasure. Abandoned transcripts expire within an hour of the initial message.
+
+The version check in `src/lib/manifest.js` lets older KV snapshots retain operational settings such as the word, models, budget, shop switch and destination while replacing old copy and scoring defaults. To customize v3, start with the current example and carry forward the live operational settings privately. Do not seed the example over production. Adding `doorVersion: 3` to a legacy prompt alone would leave it returning the wrong judge schema.
+
+### Time away
+
+The one-off December closure uses `AWAY_FROM` and `AWAY_UNTIL` in wrangler.jsonc. Both are ISO timestamps with explicit UTC offsets. The Worker checks them on requests, independently of cron. Start is inclusive and return is exclusive. Future dates can also be set as `awayFrom` and `awayUntil` in the existing KV manifest without redeploying. Use two empty strings to cancel the configured window. The manual `shopOpen: false` overrides the schedule and stays closed until manually reset. Stock still controls availability after reopening.
+
+During time away the door shows a signed note, with a local calendar file for a scheduled return. It starts no chat or browser challenge. Product, cart and new checkout requests through the storefront pause even for existing passes. Existing order pages and payment callbacks remain available. The WooCommerce shipping notice is a separate setting for days when sales continue.
+
+### Display price
+
+The USD amount comes from the same WooCommerce Store API response as stock. A Worker cron job samples Kraken’s public ZEC/USD PostTrade endpoint every two minutes, independent of visitor traffic. The estimate is displayed to two decimals and expires five minutes after the trade. A failed refresh clears the estimate. Without a valid estimate the USD amount appears, or just the Zcash requirement if the product price itself is unavailable. Nothing here affects payment calculation.

@@ -143,7 +143,7 @@ test('shop redirect Location is rewritten to the public hostname', async () => {
   const res = await fetch(`${W}/redirect-me`, { redirect: 'manual' });
   assert.equal(res.status, 302);
   const loc = new URL(res.headers.get('location'));
-  const stubHostname = STUB_HOST.split(':')[0];
+  const stubHostname = STUB_HOST.slice(0, STUB_HOST.lastIndexOf(':'));
   const publicHostname = new URL(W).hostname;
   assert.equal(loc.hostname, publicHostname, 'hostname must be the public one');
   assert.notEqual(loc.hostname, stubHostname);

@@ -838,9 +838,9 @@ html.bv-away-open { overflow: hidden; }
 .bv-away-go:focus { outline: none; color: var(--accent); border-color: var(--accent); }
 html.bv-night .bv-away-sheet { box-shadow: 0 22px 56px rgba(0, 0, 0, 0.45); }
 
-/* ── Ghost footer (matches the terminal) ── */
+/* Keep the footer below the purchase controls. */
 #site-footer {
-  position: fixed;
+  position: relative;
   bottom: 0;
   left: 0;
   right: 0;
@@ -849,7 +849,7 @@ html.bv-night .bv-away-sheet { box-shadow: 0 22px 56px rgba(0, 0, 0, 0.45); }
   font-size: 12px;
   letter-spacing: 0.06em;
   color: var(--ink-soft);
-  opacity: 0.25;
+  opacity: 0.85;
   transition: opacity 0.3s;
   display: flex;
   flex-direction: column;
@@ -857,7 +857,7 @@ html.bv-night .bv-away-sheet { box-shadow: 0 22px 56px rgba(0, 0, 0, 0.45); }
   text-align: center;
   background: var(--paper);
 }
-#site-footer:hover { opacity: 0.7; }
+#site-footer:hover { opacity: 1; }
 #site-footer nav { display: flex; gap: 16px; justify-content: center; }
 #site-footer nav a { color: var(--ink); text-decoration: none; }
 #site-footer nav a:hover { text-decoration: underline; }

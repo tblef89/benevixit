@@ -76,7 +76,7 @@ export async function consultLibrary(env, manifest, transcript) {
     return passages.length ? `${HEADER}\n${passages.join('\n---\n')}` : '';
   } catch (e) {
     note('error');
-    console.error('library lookup failed', e?.message || e);
+    console.error('library lookup failed');
     return '';
   }
 }

@@ -3,8 +3,8 @@
  *
  * It keeps two things:
  *   - today's count of keeper turns (UTC day), against the manifest's
- *     dailyTurnBudget. Each turn is one chat call and, from
- *     minTurnsBeforeJudge on, one judge call, so the count caps the day's
+ *     dailyTurnBudget. Each turn uses at most one chat call
+ *     and one judge call, so the count caps the day's
  *     model bill however the traffic arrives: VPNs, Tor, or a botnet.
  *   - the proof-of-work challenges already redeemed, so one solved puzzle
  *     opens one session, not a stream of them. Entries expire with their

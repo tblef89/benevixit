@@ -5,7 +5,19 @@
  * Typing "/word <phrase>" tries the passphrase instead.
  */
 (async function () {
-  const T = Terminal;
+  const $ = id => document.getElementById(id);
+  const input = $('answer');
+  const thread = $('thread');
+  const result = $('result');
+  const status = $('status');
+  let wordMode = false;
+  let busy = false;
+  let finished = false;
+  let config;
+  let session;
+  let ready;
+  let deadline = Infinity;
+  let quoteExpiry = Infinity;
 
   async function api(path, body) {
     // Never throw: an error mid-conversation must not kill the chat loop.
@@ -103,154 +115,221 @@
     if (token) return { turnstileToken: token };
     const pow = await api('pow');
     if (!pow.ok) return null;
-    await T.print('Another way, then: a small puzzle for your machine. A few seconds.', 15, 'status');
+    status.textContent = 'Your browser is finishing a quick check.';
     const nonce = await solvePow(pow.data.challenge, pow.data.bits);
     return { pow: { challenge: pow.data.challenge, nonce } };
   }
 
-  async function grantReceived(data) {
-    T.addLine('');
-    await T.print(data.doorLine || 'The door opens.', 40);
-    T.addLine('');
-    if (data.passphrase) {
-      await T.print('Remember the word — it changes, but for now it is yours:', 20);
-      T.addCopyable(data.passphrase, 'Click to copy the word');
-      T.addLine('');
-    }
-    await T.print('Your pass (valid one day):', 20);
-    T.addCopyable(data.grant, 'Click to copy your pass');
-    T.addLine('');
-    const url = `${data.checkoutUrl}?bv_grant=${encodeURIComponent(data.grant)}`;
-    const div = document.createElement('div');
-    div.className = 'line';
-    const a = document.createElement('a');
-    a.href = url;
-    a.className = 'enter';
-    a.textContent = 'Enter the shop';
-    div.appendChild(a);
-    document.getElementById('output').appendChild(div);
-    T.scrollBottom();
+  function add(parent, tag, text, cls = '') {
+    const el = document.createElement(tag);
+    el.className = cls;
+    el.textContent = text;
+    parent.append(el);
+    return el;
   }
 
-  // ── Opening: the motto under the crest, as a letterhead ──
-  const quote = document.createElement('blockquote');
-  quote.className = 'quote';
-  const qline = document.createElement('em');
-  qline.textContent = '“Bene vixit, bene qui latuit.”';
-  const attrib = document.createElement('div');
-  attrib.className = 'attrib';
-  attrib.textContent = '— Ovid, Tristia, 10 AD';
-  quote.appendChild(qline);
-  quote.appendChild(attrib);
-  document.getElementById('output').appendChild(quote);
-  T.scrollBottom();
-  await T.pause(500);
-  await T.print('He lives well who conceals himself well.', 25, 'translation');
-
-  // The config carries the shop's state (open or closed, set in the KV
-  // manifest), shown under the letterhead before anything else happens.
-  const cfg = await api('config');
-  if (cfg.ok && cfg.data?.shopNotice) await T.print(cfg.data.shopNotice, 15, 'status notice');
-  // Closed (switched off or sold out): a greeting, and no conversation.
-  if (cfg.ok && cfg.data?.shopOpen === false) {
-    T.addLine('');
-    await T.print(cfg.data.away || 'The shopkeeper is away.', 35);
-    return;
-  }
-  await T.print('Verifying personhood.', 15, 'status');
-  if (!cfg.ok || !cfg.data?.turnstileSiteKey) {
-    await T.print('The gate is jammed. Try again shortly.', 30);
-    return;
-  }
-  const human = await proveHuman(cfg.data.turnstileSiteKey);
-  if (!human) {
-    await T.print('Verification failed. Reload and try again.', 30);
-    return;
+  function resize() {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 164) + 'px';
   }
 
-  const session = await api('session', human);
-  if (!session.ok) {
-    await T.print(session.error.message, 30);
-    return;
-  }
-  const { sessionId, sessionToken, opening, invitation } = session.data;
-
-  T.addLine('');
-  await T.print(opening, 35);
-  T.addLine('');
-  if (invitation) T.printInstant(invitation, 'hint');
-  T.printInstant('Know the word? Write /word, then the word.', 'hint');
-  T.addLine('');
-
-  // Silence looks like death in a terminal, but dots look like a machine.
-  // While the models run, the Shopkeeper's mark breathes slowly at the margin —
-  // someone considering, not something loading.
-  function thinking() {
-    const div = document.createElement('div');
-    div.className = 'line thinking';
-    const mark = document.createElement('span');
-    mark.className = 'bv-considering';
-    mark.setAttribute('aria-hidden', 'true');
-    const sr = document.createElement('span');
-    sr.className = 'sr-only';
-    sr.textContent = 'The Shopkeeper considers.';
-    div.appendChild(mark);
-    div.appendChild(sr);
-    document.getElementById('output').appendChild(div);
-    T.scrollBottom();
-    return () => { div.remove(); };
+  function toggleWord(on) {
+    wordMode = on;
+    input.value = '';
+    input.placeholder = on ? 'The word…' : 'Write a reply…';
+    input.setAttribute('aria-label', on ? 'The word' : 'Your reply');
+    $('word').textContent = on ? 'Return to the conversation' : 'I have the word';
+    $('guide').textContent = on ? 'A word from a friend opens the door.' : config.invitation;
+    resize();
   }
 
-  async function apiWithPulse(path, body) {
-    const done = thinking();
-    try {
-      return await api(path, body);
-    } finally {
-      done();
+  function write(text, visitor = false) {
+    return add(thread, 'p', text, visitor ? 'line visitor' : 'line');
+  }
+
+  function showPrice(quote) {
+    const price = $('price');
+    const dollars = config.usd ? '$' + config.usd + ' in ZEC' : 'Zcash only';
+    price.textContent = quote ? '≈ ' + quote.zec + ' ZEC' : dollars;
+    price.title = quote ? dollars + ' · Estimate only. Final amount at checkout.' : 'Payment in Zcash only';
+    if (quote) {
+      quoteExpiry = Date.now() + quote.remaining;
+      setTimeout(() => showPrice(null), quote.remaining);
     }
   }
 
-  // ── Conversation loop ──
-  while (true) {
-    const input = await T.prompt('');
-    if (!input) continue;
+  function clearLetter() {
+    finished = true;
+    input.value = '';
+    thread.replaceChildren();
+    $('letter').hidden = true;
+    $('turnstile-slot').hidden = true;
+    status.textContent = '';
+    result.replaceChildren();
+    result.hidden = false;
+  }
 
-    let result;
-    if (input.startsWith('/word ')) {
-      result = await apiWithPulse('passphrase', { sessionId, sessionToken, phrase: input.slice(6) });
-      if (!result.ok) {
-        await T.print(result.error.message, 35);
-        if (result.error.code === 'shop_closed') return;
-        continue;
+  function notice(title, message, retry = false) {
+    clearLetter();
+    add(result, 'h2', title, 'caps');
+    add(result, 'p', message);
+    if (retry) add(result, 'button', 'Try again').onclick = () => location.reload();
+    else add(result, 'p', '— The Shopkeeper', 'signature');
+  }
+
+  async function finish(data) {
+    if (!data.erased && !data.passed) return notice('Please try again', 'The line went quiet.', true);
+    if (data.erased && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      thread.classList.add('fading');
+      await new Promise(resolve => setTimeout(resolve, 740));
+    }
+    clearLetter();
+    add(result, 'p', data.reply);
+    if (data.erased) add(result, 'p', 'This exchange has been erased.', 'signature');
+    if (data.passed) {
+      const link = add(result, 'a', 'Enter the shop', 'enter');
+      link.href = data.checkoutUrl;
+      if (data.passphrase) {
+        const details = add(result, 'details', '');
+        add(details, 'summary', 'Keep the word');
+        add(details, 'p', data.passphrase);
+        add(details, 'p', 'Use it next time. The word changes occasionally.', 'signature');
       }
-      return grantReceived(result.data);
+    }
+    result.focus({ preventScroll: true });
+    result.scrollIntoView({ block: 'nearest' });
+  }
+
+  // A local calendar file. No signup, address collection or reminder service.
+  function returnDate(when) {
+    const stamp = ms => new Date(ms).toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Private Key//Shop//EN',
+      'BEGIN:VEVENT', 'UID:open-' + when + '@benevixit.com', 'DTSTAMP:' + stamp(Date.now()),
+      'DTSTART:' + stamp(when), 'DURATION:PT15M', 'SUMMARY:Private Key reopens',
+      'URL:https://benevixit.com/', 'END:VEVENT', 'END:VCALENDAR', ''];
+    const link = add(result, 'a', 'Add to calendar', 'enter');
+    link.download = 'Private-Key.ics';
+    link.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar' }));
+  }
+
+  async function start() {
+    const cfg = await api('config');
+    if (!cfg.ok) return notice('Private Key', 'The shop isn’t responding.', true);
+    config = cfg.data;
+    if (config.changeIn != null) {
+      deadline = Date.now() + config.changeIn;
+      // Do not overflow the 32-bit timeout for a distant reopening.
+      const check = () => {
+        const left = deadline - Date.now();
+        if (left <= 0) location.reload();
+        else setTimeout(check, Math.min(left, 86400000));
+      };
+      check();
+    }
+    if (!config.shopOpen) {
+      notice(config.state === 'sold' ? 'Sold out' : 'The shop is closed', config.away);
+      if (config.reopens) returnDate(config.reopens);
+      return;
     }
 
-    result = await apiWithPulse('message', { sessionId, sessionToken, message: input });
-    if (!result.ok) {
-      await T.print(result.error.message, 35);
-      if (result.error.code === 'shop_closed') return;
-      if (result.error.code === 'rate_limited') await T.pause(2000);
-      continue;
-    }
+    $('product').hidden = false;
+    showPrice(config.quote);
+    $('letter').hidden = false;
+    $('note').textContent = config.privacy;
+    input.maxLength = config.maxChars;
+    write(config.opening);
+    toggleWord(false);
+    if (matchMedia('(pointer: fine)').matches) input.focus({ preventScroll: true });
 
-    // The hand's pauses lengthen a reply; a slightly quicker base keeps the
-    // whole under the visitor's patience while the rhythm does the talking.
-    await T.print(result.data.reply, 12);
-    if (result.data.debug) {
-      const d = result.data.debug;
-      const t = d.thresholds;
-      if (!d.judged) {
-        T.printInstant('[judge] not judging yet (before minTurnsBeforeJudge)');
-      } else if (d.scores) {
-        T.printInstant(`[judge] sincerity ${d.scores.sincerity} · knowledge ${d.scores.knowledge} · values ${d.scores.values} (need ${t.sincerity}/${t.knowledge}/${t.values}) — ${d.scores.notes}`);
+    // The visitor can already write. Closed days never load the challenge.
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.onerror = () => { window.bvTurnstileFailed = true; };
+    document.head.append(script);
+    const human = await proveHuman(config.turnstileSiteKey);
+    if (!human) return notice('Please try again', 'The browser check didn’t finish.', true);
+    const started = await api('session', human);
+    status.textContent = '';
+    if (!started.ok) {
+      if (started.error.code === 'shop_closed') return location.reload();
+      return notice('Please try again', started.error.message, true);
+    }
+    session = started.data;
+    if (session.resting) rest(session.opening);
+  }
+
+  function rest(message) {
+    thread.replaceChildren();
+    write(message);
+    toggleWord(true);
+    $('word').hidden = true;
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text || busy || finished) return;
+    const useWord = wordMode || /^\/word(?:\s|$)/i.test(text);
+    const body = useWord ? { phrase: text.replace(/^\/word\s*/i, '') } : { message: text };
+    busy = true;
+    const sent = useWord ? null : write(text, true);
+    input.value = '';
+    $('composer').hidden = true;
+    $('thinking').hidden = false;
+    status.textContent = '';
+    $('thinking').scrollIntoView({ block: 'nearest' });
+    await ready;
+    if (finished) return;
+    const { sessionId, sessionToken } = session;
+    if (session.resting && !useWord) {
+      status.textContent = session.opening;
+    } else {
+      const res = await api(useWord ? 'passphrase' : 'message', { sessionId, sessionToken, ...body });
+      if (finished) return;
+      if (res.ok && (res.data.passed || res.data.exhausted)) {
+        $('thinking').hidden = true;
+        return finish(res.data);
+      }
+      if (res.ok) {
+        write(res.data.reply);
       } else {
-        T.printInstant('[judge] NO VERDICT — judge call failed or output unparseable. check Workers Logs.');
+        sent?.remove();
+        const { code, message } = res.error;
+        if (code === 'shop_closed') return location.reload();
+        if (code === 'bad_session') return notice('This conversation expired', 'Please start again.', true);
+        if (code === 'resting') rest(message);
+        else {
+          status.textContent = message;
+          if (!useWord) input.value = text;
+        }
       }
     }
-    T.addLine('');
-
-    if (result.data.passed) return grantReceived(result.data);
-    if (result.data.exhausted) return;
+    busy = false;
+    $('thinking').hidden = true;
+    $('composer').hidden = false;
+    resize();
+    input.focus({ preventScroll: true });
+    $('composer').scrollIntoView({ block: 'nearest' });
   }
+
+  $('privacy').onclick = () => {
+    $('note').hidden = !$('note').hidden;
+    $('privacy').setAttribute('aria-expanded', String(!$('note').hidden));
+    if (!$('note').hidden) $('note').scrollIntoView({ block: 'nearest' });
+  };
+  $('word').onclick = () => { toggleWord(!wordMode); input.focus(); };
+  input.oninput = resize;
+  input.onkeydown = e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) submit(e);
+  };
+  $('reply').onsubmit = submit;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (Date.now() >= deadline) location.reload();
+    if (Date.now() >= quoteExpiry) showPrice(null);
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && (Date.now() >= deadline || !finished)) location.reload();
+  });
+  ready = start().catch(() => notice('Please try again', 'The shop couldn’t open a connection.', true));
 })();
