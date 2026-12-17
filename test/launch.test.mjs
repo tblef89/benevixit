@@ -181,3 +181,20 @@ test('unparseable verdict or failed purge grants nothing and claims no deletion'
   assert.equal(result.code, 'retry');
   assert.ok(!result.erased && !result.passed);
 });
+
+test('interest alone starts an exchange even when the model scores it highly', async () => {
+  for (const line of ['I just wanted to see the hat.', 'Why linen?']) {
+    const f = fixture();
+    f.env.AI.scores = { ...neutral, sincerity: 9, values: 8 };
+    const first = await f.send(line);
+    assert.equal(first.passed, false);
+    assert.match(first.reply, /\?$/);
+    assert.equal((await f.send('I wear things until the seams give out.')).passed, true);
+  }
+});
+
+test('a personal boundary recognized in context still admits immediately', async () => {
+  const f = fixture();
+  f.env.AI.scores = { ...neutral, intent: 'boundary' };
+  assert.equal((await f.send('That name is theirs to give.')).passed, true);
+});

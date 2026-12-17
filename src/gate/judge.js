@@ -23,10 +23,13 @@ export async function judgeTranscript(env, manifest, transcript) {
   } catch { return null; } // Never log model output, even on a malformed verdict.
 }
 
-export function decideVerdict(scores, manifest) {
+export function decideVerdict(scores, manifest, priorTurns) {
   if (scores.intent === 'boundary') return 'admit';
   if (scores.intent === 'resale') return 'decline';
   if (scores.intent === 'help') return 'help';
+  // A warm first impression deserves a response. Reserve the single-reply
+  // entrance for someone who actually draws a boundary.
+  if (priorTurns === 0 && manifest.maxTurns > 1) return 'continue';
   return scores.sincerity >= manifest.passThreshold.sincerity &&
     scores.values >= manifest.passThreshold.values ? 'admit' : 'continue';
 }

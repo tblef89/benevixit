@@ -72,7 +72,10 @@ export class GateSession {
     transcript.push({ role: 'user', content: message });
     let response;
     let used = turns;
-    if (service) {
+    if (turns === 0 && manifest.maxTurns > 1 && /^why linen[?.!]*$/i.test(message)) {
+      response = answers.linen + ' What have you worn that long?';
+      used++;
+    } else if (service) {
       response = answers[topic];
     } else {
       if (!(await spendTurn(this.env, manifest))) return error('resting', manifest.restingLine);
@@ -84,14 +87,20 @@ export class GateSession {
       if (!scores) return retry();
       topic ||= scores.topic;
       const answer = answers[topic] || '';
-      const verdict = decideVerdict(scores, manifest);
+      const verdict = decideVerdict(scores, manifest, turns);
       if (verdict === 'admit' || verdict === 'decline') {
-        return this.finish(manifest, scores.intent, verdict === 'admit', answer);
+        // Preserve a direct answer without asking another question as the door opens.
+        const detail = !answer && verdict === 'admit' && scores.intent === 'conversation' &&
+          message.includes('?') && chat ? chat.replace(/[^.!?]*\?[^]*$/, '').trim() : '';
+        return this.finish(manifest, scores.intent, verdict === 'admit', answer || detail);
       }
       if (verdict !== 'help' && (!answer || topic === 'linen')) used++;
       if (used >= manifest.maxTurns) return this.finish(manifest, scores.intent, false, answer);
       response = topic === 'linen' ? answer + ' What have you worn that long?' : answer || chat;
       if (!response) return retry();
+      if (!response.includes('?') && !answer && !turns) {
+        response += ' What caught your eye?';
+      }
     }
 
     if (expires != null && Date.now() >= expires) return error('bad_session', 'This conversation expired. Please start again.');
