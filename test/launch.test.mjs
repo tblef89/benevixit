@@ -301,7 +301,7 @@ test('the visitor can choose convenience and keep control, including in a prior 
 test('one question fits the subject and leaves room for the visitor’s answer', async () => {
   for (const [line, key] of [
     ['I use Zcash', 'spareKey'], ['I value privacy', 'discretion'], ['freedom', 'agency'],
-    ['No logos', 'recognition'], ['craftsmanship', 'care'],
+    ['No logos', 'recognition'], ['craftsmanship', 'care'], ['stewardship', 'care'],
   ]) {
     const f = fixture();
     const first = await f.send(line);
@@ -310,6 +310,23 @@ test('one question fits the subject and leaves room for the visitor’s answer',
     assert.equal((await f.send('the materials')).reply, 'What caught your eye?', 'returns to chat');
   }
   assert.equal(suggestedQuestion('How is the leather finished?', 1), null);
+});
+
+test('the agency and privacy questions leave room for a reason on either side', async () => {
+  for (const [opening, question, reply] of [
+    ['Agency', questions.agency, 'I do.'],
+    ['Agency', questions.agency, 'No, I don’t.'],
+    ['Privacy', questions.discretion, 'Yes, I would.'],
+    ['Privacy', questions.discretion, 'I would not.'],
+  ]) {
+    const f = fixture();
+    assert.equal((await f.send(opening)).reply, question);
+    f.env.AI.scores = strong('judgment', reply);
+    const next = await f.send(reply);
+    assert.equal(next.passed, false);
+    assert.equal(next.turnsLeft, 3);
+    assert.match(next.reply, /\?$/);
+  }
 });
 
 test('a refusal must be current, and resale still closes the exchange', async () => {
