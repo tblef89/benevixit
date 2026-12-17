@@ -209,3 +209,21 @@ test('a previous topic or inferred identity never turns a farewell into an FAQ',
     assert.equal(result.reply, 'Then you know how long it takes to make a thing yours. Welcome in. Wear No. 01 well.');
   }
 });
+
+test('the scheduled quote uses a Worker-compatible request and ignores redirects', async t => {
+  const quoteTime = Date.now();
+  let written, mode;
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    mode = options.redirect;
+    if (written) return Response.redirect('https://example.com/', 302);
+    return Response.json({ error: [], result: { trades: [{
+      price: '625', symbol: 'ZEC/USD', trade_ts: new Date(quoteTime).toISOString(),
+    }] } });
+  });
+  const env = { GATE_KV: { put: async (_, value) => { written = JSON.parse(value); } } };
+  await worker.scheduled({}, env);
+  assert.equal(mode, 'manual');
+  assert.deepEqual(written, { usd: 625, at: quoteTime });
+  await worker.scheduled({}, env);
+  assert.equal(written, null);
+});

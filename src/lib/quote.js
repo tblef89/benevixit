@@ -16,7 +16,7 @@ export function parseTrade(body, now = Date.now()) {
 export async function refreshQuote(env) {
   let quote = null;
   try {
-    const res = await fetch(FEED, { redirect: 'error', signal: AbortSignal.timeout(3500) });
+    const res = await fetch(FEED, { redirect: 'manual', signal: AbortSignal.timeout(3500) });
     if (res.ok) quote = parseTrade(await res.json());
   } catch { /* a failed refresh replaces the old quote with USD fallback */ }
   await env.GATE_KV.put(KEY, JSON.stringify(quote), { expirationTtl: MAX_AGE / 1000 });
