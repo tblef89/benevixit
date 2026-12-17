@@ -7,12 +7,11 @@ export function hours(env, manifest, now = Date.now()) {
   if (!(start < end) || now >= end) return { state: 'open' };
   if (now < start) return { state: 'open', changeIn: start - now };
   const date = new Intl.DateTimeFormat('en-US', {
-    month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
-    timeZone: 'America/New_York', timeZoneName: 'short',
+    month: 'long', day: 'numeric', timeZone: 'America/New_York',
   }).format(end);
   return {
     state: 'away', changeIn: end - now, reopens: end,
-    note: 'I’m taking a little time away. I’ll be back on ' + date + '.',
+    note: 'It will reopen ' + date + '.',
   };
 }
 

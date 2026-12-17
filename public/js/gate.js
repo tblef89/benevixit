@@ -172,9 +172,9 @@
   function notice(title, message, retry = false) {
     clearLetter();
     add(result, 'h2', title, 'caps');
-    add(result, 'p', message);
+    if (message && message !== title) add(result, 'p', message);
     if (retry) add(result, 'button', 'Try again').onclick = () => location.reload();
-    else add(result, 'p', '— The Shopkeeper', 'signature');
+    else if (config.state === 'sold') add(result, 'p', '— The Shopkeeper', 'signature');
   }
 
   async function finish(data) {
@@ -227,7 +227,7 @@
       check();
     }
     if (!config.shopOpen) {
-      notice(config.state === 'sold' ? 'Sold out' : 'The shop is closed', config.away);
+      notice(config.state === 'sold' ? 'Sold out' : config.shopNotice, config.away);
       if (config.reopens) returnDate(config.reopens);
       return;
     }
