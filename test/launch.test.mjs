@@ -18,7 +18,9 @@ const after = Date.parse('2026-12-29T14:00:00Z');
 test('New York schedule has exact boundaries, a dated note and independent manual control', () => {
   assert.deepEqual(hours(vars, {}, before), { state: 'open', changeIn: 1 });
   assert.equal(hours(vars, {}, before + 1).state, 'away');
-  assert.match(hours(vars, {}, after - 1).note, /December 29.*9:00.*EST/);
+  const closed = hours(vars, {}, after - 1);
+  assert.equal(closed.note, 'It will reopen December 29.');
+  assert.equal(closed.reopens, after, 'calendar retains the precise return time');
   assert.equal(hours(vars, {}, after).state, 'open');
   assert.equal(hours(vars, { shopOpen: false }, after).state, 'away');
   assert.equal(hours({}, {}).state, 'open');
@@ -39,6 +41,8 @@ test('away intercepts purchases, preserves existing order pages and callbacks', 
   const cfg = (await (await get('/gate/config')).json()).data;
   assert.equal(cfg.shopOpen, false);
   assert.equal(cfg.state, 'away');
+  assert.equal(cfg.shopNotice, 'The shop is currently closed.');
+  assert.equal(cfg.away, 'It will reopen December 31.', 'midnight UTC is still the prior day in New York');
   assert.equal((await get('/checkout/')).status, 302);
   const body = { sessionId, sessionToken: await mintSessionToken(env.GRANT_SECRET, sessionId, 60), message: 'hi', phrase: 'word' };
   for (const route of ['passphrase','message','session']) {

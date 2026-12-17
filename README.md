@@ -117,7 +117,7 @@ The version check in `src/lib/manifest.js` lets older KV snapshots retain operat
 
 The one-off December closure uses `AWAY_FROM` and `AWAY_UNTIL` in wrangler.jsonc. Both are ISO timestamps with explicit UTC offsets. The Worker checks them on requests, independently of cron. Start is inclusive and return is exclusive. Future dates can also be set as `awayFrom` and `awayUntil` in the existing KV manifest without redeploying. Use two empty strings to cancel the configured window. The manual `shopOpen: false` overrides the schedule and stays closed until manually reset. Stock still controls availability after reopening.
 
-During time away the door shows a signed note, with a local calendar file for a scheduled return. It starts no chat or browser challenge. Product, cart and new checkout requests through the storefront pause even for existing passes. Existing order pages and payment callbacks remain available. The WooCommerce shipping notice is a separate setting for days when sales continue.
+The closure notice gives the reopening date in New York. The calendar file includes the exact time. It starts no chat or browser challenge. Product, cart and new checkout requests through the storefront pause even for existing passes. Existing order pages and payment callbacks remain available. The WooCommerce shipping notice is a separate setting for days when sales continue.
 
 ### Display price
 
