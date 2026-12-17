@@ -198,3 +198,14 @@ test('a personal boundary recognized in context still admits immediately', async
   f.env.AI.scores = { ...neutral, intent: 'boundary' };
   assert.equal((await f.send('That name is theirs to give.')).passed, true);
 });
+
+test('a previous topic or inferred identity never turns a farewell into an FAQ', async () => {
+  for (const topic of ['linen', 'identity', 'shipping', 'payment', 'retention']) {
+    const f = fixture();
+    await f.send('Why linen?');
+    f.env.AI.scores = { ...neutral, topic, values: 7, sincerity: 8 };
+    const result = await f.send('A blue shirt. I’ve replaced every button twice.');
+    assert.equal(result.passed, true);
+    assert.equal(result.reply, 'Then you know how long it takes to make a thing yours. Welcome in. Wear No. 01 well.');
+  }
+});
