@@ -13,7 +13,8 @@ via CipherPay on WooCommerce.
 ```
 src/index.js              Worker entry — /gate/* routes, static asset fallback
 src/gate/session.js       GateSession Durable Object (transcript, turn caps, TTL purge)
-src/gate/judge.js         judge call + deterministic verdict threshold
+src/gate/judge.js         judge call, evidence attribution and verdict
+src/gate/questions.js     short list of authored questions and topic cues
 src/gate/grant.js         HMAC grant mint/verify (WebCrypto)
 src/gate/passphrase.js    rotating word-of-mouth entry
 src/gate/budget.js        GateBudget Durable Object (daily turn budget, spent puzzles)
@@ -51,7 +52,7 @@ The Turnstile test keys in `.dev.vars.example` always pass.
 
 ## Operating the gate
 
-Everything tunable lives in the KV manifest — no deploy needed:
+Edit the KV manifest to change the word and conversation settings without a deploy.
 
 ```bash
 # rotate the passphrase
@@ -75,7 +76,7 @@ extra bit doubles the work, 17 is a few seconds, `0` turns the fallback off.
 
 - The chat model has no tools, no secrets, and no ability to grant access —
   it is told so in its persona, and it is true in the code.
-- The judge's scores are advisory; `decideVerdict()` applies the threshold.
+- The Worker checks evidence attribution and applies the score thresholds.
   Unparseable judge output fails closed.
 - Grants are HMAC-SHA256 bearer tokens with expiry; `GRANT_SECRET` exists
   only in Worker secrets and `wp-config.php`.
@@ -109,9 +110,13 @@ which are not on the routing path.
 
 ### Shopkeeper launch
 
-The v3 door uses the first reply. An explicit personal boundary can end the conversation immediately. Ordinary entry uses sincerity and values, with up to five substantive replies. Routine service answers do not count toward that limit. The Worker issues the WordPress pass as a secure HTTP-only session cookie. Admission, refusal and successful use of a word after speaking clear the session before acknowledging erasure. Abandoned transcripts expire within an hour of the initial message.
+The v4 door welcomes a visitor who sets a personal boundary immediately. Ordinary admission requires both scores and a reason or practice in the visitor’s own words. The judge interprets the answer in context. The Worker checks that the cited excerpt comes from a visitor turn and discards it after evaluation. A short dissent can qualify. Difficulty alone carries no weight. There are at most five substantive replies. Routine service answers do not count.
 
-The version check in `src/lib/manifest.js` lets older KV snapshots retain operational settings such as the word, models, budget, shop switch and destination while replacing old copy and scoring defaults. To customize v3, start with the current example and carry forward the live operational settings privately. Do not seed the example over production. Adding `doorVersion: 3` to a legacy prompt alone would leave it returning the wrong judge schema.
+Edit the six lines in [questions.js](src/gate/questions.js) to tune the questions. The Shopkeeper offers at most one from the set when the subject fits and the visitor has yet to offer a reason. Subsequent replies follow the answer in conversation. For example, “the linen cap” followed by “the materials” gets the embroidery question. Either opinion about the design can qualify when the visitor explains it.
+
+The Worker issues the WordPress pass as a secure HTTP-only session cookie. Admission, refusal and successful use of a word after speaking clear the session before acknowledging erasure. Abandoned transcripts expire within an hour of the initial message.
+
+The version check in `src/lib/manifest.js` lets older KV snapshots retain operational settings such as the word, models, budget, shop switch and destination while replacing old copy and scoring defaults. A v3 snapshot keeps its custom copy except for the persona and judge rubric. To customize v4, start with the current example and carry forward the live operational settings privately. Do not seed the example over production. Adding `doorVersion: 4` to a legacy prompt alone would leave it returning the wrong judge schema.
 
 ### Time away
 

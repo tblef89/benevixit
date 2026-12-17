@@ -1,5 +1,6 @@
 import { loadManifest } from '../lib/manifest.js';
 import { judgeTranscript, decideVerdict } from './judge.js';
+import { bareAnswer, opener, suggestedQuestion } from './questions.js';
 import { mintGrant } from './grant.js';
 import { sanitizeMessage } from '../lib/sanitize.js';
 import { aiText } from '../lib/ai-text.js';
@@ -72,6 +73,7 @@ export class GateSession {
     transcript.push({ role: 'user', content: message });
     let response;
     let used = turns;
+    let asked = await storage.get('asked') ?? false;
     if (turns === 0 && manifest.maxTurns > 1 && /^why linen[?.!]*$/i.test(message)) {
       response = answers.linen + ' What have you worn that long?';
       used++;
@@ -80,9 +82,12 @@ export class GateSession {
     } else {
       if (!(await spendTurn(this.env, manifest))) return error('resting', manifest.restingLine);
       const context = transcript.slice(-12);
+      const suggestion = !asked && !topic && suggestedQuestion(message, turns);
+      // With only a bare opening the reply is already written.
+      const scripted = !turns && suggestion && bareAnswer(message);
       const [scores, chat] = await Promise.all([
         judgeTranscript(this.env, manifest, context),
-        topic ? null : this.converse(manifest, context).catch(() => ''),
+        topic || scripted ? null : this.converse(manifest, context).catch(() => ''),
       ]);
       if (!scores) return retry();
       // A topic can describe the whole exchange. Do not read back an FAQ
@@ -102,16 +107,20 @@ export class GateSession {
       }
       if (verdict !== 'help' && (!answer || topic === 'linen')) used++;
       if (used >= manifest.maxTurns) return this.finish(manifest, scores.intent, false, answer);
-      response = topic === 'linen' ? answer + ' What have you worn that long?' : answer || chat;
+      // One authored pivot at most. Don't replace a service answer, an
+      // actual question, or a follow-up to a reason already offered.
+      const prompt = !answer && (scripted || (verdict === 'continue' && !scores.evidenced)) && suggestion;
+      if (prompt && prompt !== opener) asked = true;
+      response = topic === 'linen' ? answer + ' What have you worn that long?' : answer || prompt || chat;
       if (!response) return retry();
       if (!response.includes('?') && !answer && !turns) {
-        response += ' What caught your eye?';
+        response += ' ' + opener;
       }
     }
 
     if (expires != null && Date.now() >= expires) return error('bad_session', 'This conversation expired. Please start again.');
     transcript.push({ role: 'assistant', content: response });
-    await storage.put({ transcript: transcript.slice(-12), substantive: used });
+    await storage.put({ transcript: transcript.slice(-12), substantive: used, asked });
     return reply({ passed: false, reply: response, turnsLeft: manifest.maxTurns - used });
   }
 
