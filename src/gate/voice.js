@@ -18,6 +18,7 @@ export const answers = {
 // retention policy, even if a visitor asks about it on their final turn.
 export function question(text) {
   if (/\b(?:delet\w*|eras\w*|retention|retain\w*|tracking|logs?|logged|logging|record(?:ing|ed)?|cookies|transcript|train(?:ing)?|privacy policy|stored|storing)\b|(?:you |you .{1,12} |who )(?:keep|store|save|collect|do with|share|read|see)\b|how long .*keep|what happens to (?:this|my|our)|who .*access/i.test(text)) return 'retention';
+  if (!text.includes('?') && !/^(?:how|what|where|who|why|can|do|will|which|are|is|does|could|tell me|please)\b/i.test(text)) return null;
   if (/\b(?:how much|what.*cost|what.*price|how expensive)\b/i.test(text)) return 'price';
   if (/\b(?:where|how|can|do|will|what).*\b(?:ship\w*|deliver\w*|pickup|fedex)\b/i.test(text)) return 'shipping';
   if (/\b(?:how|can|do|what|which|will).*\b(?:pay\w*|accept|credit cards?)\b/i.test(text)) return 'payment';
@@ -28,6 +29,7 @@ export function question(text) {
 
 export function closing(intent, admitted, manifest) {
   if (intent === 'boundary') return 'Quite right. Welcome in. Wear No. 01 well.';
+  if (intent === 'repair') return 'Then you know how long it takes to make a thing yours. Welcome in. Wear No. 01 well.';
   if (intent === 'resale') return 'I’m saving this one for someone who’ll wear it. Thanks for being straight with me.';
   return admitted ? manifest.passLine : manifest.exhaustedLine;
 }

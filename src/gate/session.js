@@ -85,14 +85,20 @@ export class GateSession {
         topic ? null : this.converse(manifest, context).catch(() => ''),
       ]);
       if (!scores) return retry();
-      topic ||= scores.topic;
+      // A topic can describe the whole exchange. Do not read back an FAQ
+      // when the visitor is simply answering our previous question.
+      if (!topic && message.includes('?') && scores.topic === 'retention') topic = 'retention';
       const answer = answers[topic] || '';
       const verdict = decideVerdict(scores, manifest, turns);
       if (verdict === 'admit' || verdict === 'decline') {
         // Preserve a direct answer without asking another question as the door opens.
         const detail = !answer && verdict === 'admit' && scores.intent === 'conversation' &&
           message.includes('?') && chat ? chat.replace(/[^.!?]*\?[^]*$/, '').trim() : '';
-        return this.finish(manifest, scores.intent, verdict === 'admit', answer || detail);
+        const previous = transcript.at(-2)?.content;
+        const worn = previous?.endsWith('What have you worn that long?') &&
+          scores.intent === 'conversation' && verdict === 'admit' && !message.includes('?') &&
+          /\b(?:repair\w*|mend\w*|patch\w*|button\w*|sew\w*|restitch\w*|resole\w*)\b/i.test(message);
+        return this.finish(manifest, worn ? 'repair' : scores.intent, verdict === 'admit', answer || detail);
       }
       if (verdict !== 'help' && (!answer || topic === 'linen')) used++;
       if (used >= manifest.maxTurns) return this.finish(manifest, scores.intent, false, answer);
