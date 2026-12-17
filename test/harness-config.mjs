@@ -40,9 +40,12 @@ delete cfg.ai;
 delete cfg.ai_search;
 delete cfg.unsafe;
 delete cfg.routes;
+delete cfg.triggers;
+delete cfg.vars.AWAY_FROM;
+delete cfg.vars.AWAY_UNTIL;
 cfg.vars = {
   ...(cfg.vars || {}),
-  SHOP_ORIGIN: `http://${stubAddr}:${port}`,
+  SHOP_ORIGIN: `http://${stubAddr.includes(':') ? '[' + stubAddr + ']' : stubAddr}:${port}`,
   GRANT_SECRET: 'harness-only',
   TURNSTILE_SECRET: 'harness-only',
 };

@@ -17,7 +17,10 @@
 import { GateSession } from './gate/session.js';
 import { verifyTurnstile } from './lib/turnstile.js';
 import { loadManifest, shopNotice, shopIsOpen } from './lib/manifest.js';
-import { shopInStock } from './lib/stock.js';
+import { shopInStock, shopProduct } from './lib/stock.js';
+import { hours, purchaseRoute } from './lib/hours.js';
+import { estimate, refreshQuote } from './lib/quote.js';
+import { answers } from './gate/voice.js';
 import { tryPassphrase } from './gate/passphrase.js';
 import { mintSessionToken, verifySessionToken, proxyToken, mintPowChallenge, verifyPow } from './lib/sign.js';
 import { GateBudget, budgetResting, redeemPow } from './gate/budget.js';
@@ -94,9 +97,16 @@ function noteCrawler(request, url, status) {
 const isLive = (url) => /(^|\.)benevixit\.com$/.test(url.hostname);
 
 export default {
+  async scheduled(_event, env) {
+    await refreshQuote(env);
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
     const res = await handle(request, env, url);
+    if (url.pathname.startsWith('/gate/') && res.status !== 301 && res.status !== 308) {
+      res.headers.set('Cache-Control', 'private, no-store');
+    }
     if (url.protocol !== 'https:' || !isLive(url) || res.status === 101) return res;
     // HSTS: once a browser has been here over https it never asks in the
     // clear again, so there is no unencrypted first hop to warn about.
@@ -130,22 +140,38 @@ async function handle(request, env, url) {
         return asset;
       }
     }
+    if (purchaseRoute(url)) {
+      const status = hours(env, await loadManifest(env));
+      if (status.state === 'away') {
+        if (url.searchParams.get('wc-ajax') === 'checkout') {
+          return Response.json({ result: 'failure', redirect: '/', messages: 'The shop is closed.' });
+        }
+        if (request.method === 'GET' || request.method === 'HEAD') {
+          return Response.redirect(new URL('/', url).href, 302);
+        }
+        return err('shop_closed', status.note, 403);
+      }
+    }
     return proxyToShop(request, env);
   }
 
   try {
     if (url.pathname === '/gate/config' && request.method === 'GET') {
-      // debugScores/minTurnsBeforeJudge are echoed so a stale or broken KV
-      // manifest edit is diagnosable from a browser. Neither is sensitive.
       const manifest = await loadManifest(env);
-      const inStock = await shopInStock(env, manifest);
-      const open = shopIsOpen(manifest, inStock);
+      const status = hours(env, manifest);
+      const product = status.state === 'open' ? await shopProduct(env, manifest) : null;
+      const sold = product?.inStock === false;
+      const open = status.state === 'open' && !sold;
+      const usd = product?.usd ?? null;
       return ok({
         turnstileSiteKey: env.TURNSTILE_SITE_KEY,
-        debugScores: manifest.debugScores === true,
-        shopNotice: shopNotice(manifest, inStock),
-        shopOpen: open,
-        ...(open ? {} : { away: manifest.awayOpening }),
+        shopOpen: open, shopNotice: status.state === 'away' ? manifest.closedNotice : shopNotice(manifest, product?.inStock),
+        reopens: status.reopens,
+        state: sold ? 'sold' : status.state, changeIn: status.changeIn,
+        away: sold ? manifest.soldOutNotice : status.note,
+        opening: manifest.opening, invitation: manifest.invitation,
+        privacy: answers.retention, maxChars: manifest.maxMessageChars,
+        usd, quote: open ? await estimate(env, usd) : null,
       });
     }
     if (url.pathname === '/gate/pow' && request.method === 'GET') {
@@ -172,7 +198,7 @@ async function handle(request, env, url) {
         return err('not_found', 'No such gate.', 404);
     }
   } catch (e) {
-    console.error('gate error', e);
+    console.error('gate request failed');
     return err('internal', 'The gate is jammed. Try again shortly.', 500);
   }
 }
@@ -227,7 +253,7 @@ async function createSession(body, request, env) {
   // The line that says a conversation is what is asked; not while resting,
   // when there is none to be had.
   const invitation = !resting && typeof manifest.invitation === 'string' ? manifest.invitation.trim() : '';
-  return ok({ sessionId, sessionToken, opening, invitation, maxTurns: manifest.maxTurns });
+  return ok({ sessionId, sessionToken, opening, invitation, resting, maxTurns: manifest.maxTurns });
 }
 
 // Proof-of-work difficulty from the manifest; 0 (or unset) turns the
@@ -246,8 +272,10 @@ const isTor = (request) => request.cf?.country === 'T1';
 // session begun before the close cannot carry on to a grant.
 async function closedRefusal(env, manifest) {
   manifest = manifest || (await loadManifest(env));
+  const status = hours(env, manifest);
+  if (status.state === 'away') return err('shop_closed', status.note, 403);
   if (shopIsOpen(manifest, await shopInStock(env, manifest))) return null;
-  return err('shop_closed', manifest.awayOpening, 403);
+  return err('shop_closed', manifest.soldOutNotice, 403);
 }
 
 // Verify the caller holds a valid session token bound to the claimed id.
@@ -294,6 +322,7 @@ async function relayToSession(body, request, env, path) {
       });
     }
   }
+  if (payload?.data?.passed) return admit(payload.data, env);
   return payload
     ? Response.json(payload, { status: res.status })
     : err('internal', 'The gate is jammed. Try again shortly.', 500);
@@ -314,5 +343,19 @@ async function passphrase(body, request, env) {
 
   const result = await tryPassphrase(env, body.phrase);
   if (!result) return err('wrong_word', 'That is not the word.', 403);
-  return ok(result);
+  const stub = env.GATE_SESSION.get(env.GATE_SESSION.idFromName(sessionId));
+  const purge = await stub.fetch(new Request('https://gate-session/forget', { method: 'POST' }));
+  if (!purge.ok) return err('retry', 'Please try the word again.', 503);
+  const { erased } = (await purge.json()).data;
+  return await admit({ ...result, erased, reply: 'Welcome in. Wear No. 01 well.' }, env);
+}
+
+// Set the same cookie WordPress already validates. No bearer token in
+// browser history, the visible letter, request URLs or referrers.
+async function admit({ grant, ...data }, env) {
+  const status = hours(env, await loadManifest(env));
+  if (status.state === 'away') return err('shop_closed', status.note, 403);
+  const response = ok(data);
+  response.headers.set('Set-Cookie', 'bv_grant=' + grant + '; Path=/; Secure; HttpOnly; SameSite=Lax');
+  return response;
 }

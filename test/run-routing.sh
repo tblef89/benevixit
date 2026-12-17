@@ -14,6 +14,8 @@ set -euo pipefail
 set -m
 cd "$(dirname "$0")/.."
 
+# macOS only binds 127.0.0.1 by default. Use the IPv6 loopback for its stub.
+if [[ "$(uname -s)" = Darwin ]]; then STUB_ADDR="${STUB_ADDR:-::1}"; fi
 STUB_ADDR="${STUB_ADDR:-127.0.0.2}"   # same port, second loopback address (see harness-config.mjs)
 export CI=1 WRANGLER_SEND_METRICS=false WRANGLER_LOG="${WRANGLER_LOG:-warn}"
 

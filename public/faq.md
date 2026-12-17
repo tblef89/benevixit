@@ -46,7 +46,7 @@ In 10 A.D., Ovid wrote "Bene qui latuit bene vixit": to live well is to live con
 
 To buy from our brand, one must live the values. No exceptions. How we enforce it will change with time, but we will never compromise the enforcement of authenticity.
 
-Today, entry is by a short conversation with the Shopkeeper, an AI at the door. Pass, and you receive a time-limited pass to buy. The conversation is deleted when you pass, or within about an hour of going quiet.
+Today, entry is by a short conversation with the Shopkeeper, an AI at the door. If admitted, you can buy for a limited time. We delete the transcript on admission or refusal, or within an hour of your first reply, whichever comes first.
 
 ## Are you affiliated with the Zcash Foundation or any other Zcash organization?
 
